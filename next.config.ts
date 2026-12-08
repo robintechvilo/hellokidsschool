@@ -7,7 +7,9 @@ const nextConfig: NextConfig = {
     localPatterns: [{ pathname: "/api/media/file/**" }, { pathname: "/images/**" }, { pathname: "/*.png" }],
     remotePatterns: [
       // Vercel Blob (production media)
-      { protocol: "https", hostname: "*.public.blob.vercel-storage.com" },
+      // pathname "/**" is required: admin uploads are stored in sub-folders (<objectKey>/<file>.webp),
+      // and without it Vercel's optimizer only accepts files at the store root.
+      { protocol: "https", hostname: "*.public.blob.vercel-storage.com", pathname: "/**" },
       ...(process.env.S3_PUBLIC_URL ? [new URL(`${process.env.S3_PUBLIC_URL.replace(/\/$/, "")}/**`)] : []),
     ],
   },
