@@ -1,10 +1,32 @@
-import type { CollectionConfig } from "payload";
+import fs from "fs/promises";
+import type { CollectionAfterChangeHook, CollectionConfig } from "payload";
 import { anyone, staff } from "../access";
 import { contentHooks } from "../hooks";
 import { GROUPS } from "../groups";
 import { mediaStaticDir } from "../env";
 
 export const galleryCategoryOptions = ["Classroom", "Events", "Art & Craft", "Play & Tours"];
+
+/**
+ * Fix for admin (browser) uploads to Vercel Blob:
+ * Payload keeps the processed photo in a temp file and leaves `req.file.data` empty,
+ * but the Blob storage plugin uploads only `req.file.data` — so the main photo was
+ * stored as 0 bytes (resized copies were fine). Read the temp file into memory first.
+ * Must run before the storage plugin's afterChange hook (ours are registered first).
+ */
+const loadTempFileForStorage: CollectionAfterChangeHook = async ({ doc, req }) => {
+  const file = req.file as (NonNullable<typeof req.file> & { tempFilePath?: string }) | undefined;
+  if (file?.tempFilePath && (!file.data || file.data.length === 0)) {
+    try {
+      file.data = await fs.readFile(file.tempFilePath);
+      file.size = file.data.length;
+      if (doc?.mimeType) file.mimetype = doc.mimeType;
+    } catch (err) {
+      req.payload.logger.error({ err, msg: "Could not read uploaded temp file" });
+    }
+  }
+  return doc;
+};
 
 /**
  * All images & PDFs. Also powers the website Gallery:
@@ -19,7 +41,7 @@ export const Media: CollectionConfig = {
     description: "Upload photos once — every size is created automatically. Tick 'Show in gallery' to add a photo to the website gallery.",
   },
   access: { read: anyone, create: staff, update: staff, delete: staff },
-  hooks: contentHooks,
+  hooks: { ...contentHooks, afterChange: [loadTempFileForStorage, ...contentHooks.afterChange] },
   upload: {
     staticDir: mediaStaticDir,
     mimeTypes: ["image/*", "application/pdf"],
