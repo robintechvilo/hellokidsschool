@@ -20,6 +20,12 @@ import { collectionPath, PAGE_PATHS } from "./payload/groups";
 
 const dirname = path.dirname(fileURLToPath(import.meta.url));
 
+// Payload converts an upload to WebP, writes the result back into the SAME temp file, then makes
+// the resized copies from that file. libvips' file cache would still hold the old file's header,
+// so the resize fails ("webpload: images do not match between header and image data").
+// Turning the cache off makes every read see the current file.
+sharp.cache(false);
+
 // Database + storage decisions live in ./payload/env.ts (shared with the Media collection).
 const db = isPostgres
   ? postgresAdapter({ pool: { connectionString: dbUri }, migrationDir: path.resolve(dirname, "migrations"), push: false })
